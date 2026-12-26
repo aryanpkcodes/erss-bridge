@@ -64,8 +64,8 @@ All components run on **free, zero-key public APIs** (total cost: **₹0**):
   - Public Overpass mirrors occasionally rate-limit heavy queries during peak load.
 
 ## 7. Demo and Pitch Links
-- **Demo Video (≤ 2 min, Google Drive):** *N/A*
-- **Pitch Deck (PDF/PPT, ≤ 50 MB, Google Drive):** *https://docs.google.com/presentation/d/1g9KAatqGkg3ni8Aa0hVHjPPZLkmS6ycX/edit?usp=sharing&ouid=104678472378239054876&rtpof=true&sd=true *
+- **Demo Video (≤ 2 min, Google Drive):** *https://drive.google.com/file/d/1WAw8marXyqZnVIlMskPcZNbgyzx5AUun/view?usp=share_link*
+- **Pitch Deck (PDF/PPT, ≤ 50 MB, Google Drive):** *https://docs.google.com/presentation/d/1LEe5QoRc7HknD-jAVIh80MlF1ZD7ZWLG/edit?usp=sharing&ouid=104678472378239054876&rtpof=true&sd=true *
 ## 8. Team
 - **Aryan Prakash Kotian** ([@aryanpkcodes](https://github.com/aryanpkcodes)) — System architecture, routing/GIS pipeline (`router.py`), triage protocol & state-machine implementation (`triage_protocol.py`, `handoff.py`, `app.py`), UI/UX design.
 - **Naman Shettigar** ([@codingwithnsh](https://github.com/codingwithnsh)) — Clinical rules mapping, MoHFW SOP integration, pre-arrival handoff logic, and ER readiness checklist design.
