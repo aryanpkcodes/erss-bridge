@@ -9,8 +9,8 @@ from typing import Any
 
 import requests
 import streamlit as st
-from geopy.extra.rate_limiter import RateLimiter
 from geopy.geocoders import Nominatim
+from geopy.extra.rate_limiter import RateLimiter
 
 DEFAULT_RADIUS_M = 8_000
 MAX_RADIUS_M = 15_000
@@ -23,20 +23,15 @@ OVERPASS_ENDPOINTS = (
 PHOTON_ENDPOINT = "https://photon.komoot.io/api/"
 OVERPASS_TIMEOUT_SECONDS = 8
 PHOTON_MAX_DISTANCE_KM = 60
-
 SPECIALTY_EXCLUDE = (
     "urology", "eye", "dental", "maternity", "women", "fertility", "ivf",
     "skin", "derma", "ent", "dialysis", "ayurveda", "homeo", "psychiatr",
     "rehab", "cosmetic",
 )
-ROAD_NAME_RE = re.compile(r"\b(road|lane|street|marg|avenue|cross)\b", re.IGNORECASE)
+ROAD_NAME_RE = re.compile(r"\b(police\s+station|road|lane|street|marg|avenue|cross)\b", re.IGNORECASE)
 SPECIALTY_RE = re.compile(
-    r"\b("
-    + "|".join(
-        re.escape(term)
-        for term in SPECIALTY_EXCLUDE
-        if term not in {"homeo", "psychiatr"}
-    )
+    r"\b(" + "|".join(re.escape(term) for term in SPECIALTY_EXCLUDE
+                           if term not in {"homeo", "psychiatr"})
     + r"|homeo\w*|psychiatr\w*)\b",
     re.IGNORECASE,
 )
@@ -46,11 +41,8 @@ def _has_healthcare_tag(tags: dict[str, Any]) -> bool:
     return (
         str(tags.get("amenity", "")).lower() in {"hospital", "clinic", "doctors"}
         or str(tags.get("healthcare", "")).lower() in {"hospital", "clinic", "doctor"}
-        or (
-            str(tags.get("osm_key", "")).lower() in {"amenity", "healthcare"}
-            and str(tags.get("osm_value", "")).lower()
-            in {"hospital", "clinic", "doctor", "doctors"}
-        )
+        or (str(tags.get("osm_key", "")).lower() in {"amenity", "healthcare"}
+            and str(tags.get("osm_value", "")).lower() in {"hospital", "clinic", "doctor", "doctors"})
     )
 
 
@@ -65,20 +57,11 @@ def _is_rejected_road_name(facility: dict[str, Any]) -> bool:
 
 def _annotate_polytrauma_fit(facility: dict[str, Any]) -> dict[str, Any]:
     item = dict(facility)
-    searchable = " ".join(
-        (
-            str(item.get("name", "")),
-            json.dumps(item.get("tags", {}), ensure_ascii=False),
-        )
-    ).lower()
-    matches = list(
-        dict.fromkeys(match.group(0).lower() for match in SPECIALTY_RE.finditer(searchable))
-    )
+    searchable = " ".join((str(item.get("name", "")), json.dumps(item.get("tags", {}), ensure_ascii=False))).lower()
+    matches = list(dict.fromkeys(match.group(0).lower() for match in SPECIALTY_RE.finditer(searchable)))
     item["polytrauma_excluded"] = bool(matches)
     if matches:
-        item["polytrauma_exclusion_reason"] = (
-            "Specialty facility excluded for polytrauma: " + ", ".join(matches)
-        )
+        item["polytrauma_exclusion_reason"] = "Specialty facility excluded for polytrauma: " + ", ".join(matches)
     return item
 
 
@@ -109,40 +92,27 @@ def _json_hospitals(source: str | None) -> list[dict[str, Any]]:
         data = data.get("hospitals", [])
     if not isinstance(data, list):
         raise ValueError("hospitals.json must be a list or an object with a 'hospitals' list.")
-
     result = []
     for index, item in enumerate(data):
         lat = item.get("lat", item.get("latitude"))
         lon = item.get("lon", item.get("longitude"))
         if lat is None or lon is None:
             continue
-        result.append(
-            {
-                "name": str(item.get("name", f"Custom facility {index + 1}")),
-                "lat": float(lat),
-                "lon": float(lon),
-                "kind": str(item.get("kind", item.get("type", "hospital"))).lower(),
-                "tags": item,
-                "source": "custom override",
-            }
-        )
+        result.append({"name": str(item.get("name", f"Custom facility {index + 1}")),
+                       "lat": float(lat), "lon": float(lon),
+                       "kind": str(item.get("kind", item.get("type", "hospital"))).lower(),
+                       "tags": item, "source": "custom override"})
     return result
 
 
-def _prefer_named_and_label_unnamed(
-    facilities: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Prefer named facilities and assign useful labels to remaining entries."""
-    facilities = [
-        facility for facility in facilities if not _is_rejected_road_name(facility)
-    ]
+def _prefer_named_and_label_unnamed(facilities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Keep named OSM facilities preferentially and give remaining entries useful labels."""
+    facilities = [facility for facility in facilities if not _is_rejected_road_name(facility)]
     named = [
-        facility
-        for facility in facilities
+        facility for facility in facilities
         if str(facility.get("tags", {}).get("name", "")).strip()
     ]
     selected = named if len(named) >= 2 else facilities
-
     normalized = []
     for facility in selected:
         item = dict(facility)
@@ -162,22 +132,12 @@ def _overpass_hospitals(lat: float, lon: float, radius_m: int) -> list[dict[str,
     radius = max(1_000, int(radius_m))
     clauses = []
     for element in ("node", "way", "relation"):
-        for key, value in (
-            ("amenity", "hospital"),
-            ("healthcare", "hospital"),
-            ("amenity", "clinic"),
-        ):
-            clauses.append(
-                f'{element}(around:{radius},{lat},{lon})[{key}="{value}"];'
-            )
-    query = (
-        f"[out:json][timeout:{OVERPASS_TIMEOUT_SECONDS}];"
-        f"({''.join(clauses)});out center;"
-    )
+        for key, value in (("amenity", "hospital"), ("healthcare", "hospital"), ("amenity", "clinic")):
+            clauses.append(f'{element}(around:{radius},{lat},{lon})[{key}="{value}"];')
+    query = f"[out:json][timeout:{OVERPASS_TIMEOUT_SECONDS}];({''.join(clauses)});out center;"
     headers = {"User-Agent": "ERSS-Bridge/1.0 (hackathon demonstration)"}
     last_error: Exception | None = None
     completed_request = False
-
     for endpoint in OVERPASS_ENDPOINTS:
         try:
             response = requests.post(
@@ -193,31 +153,19 @@ def _overpass_hospitals(lat: float, lon: float, radius_m: int) -> list[dict[str,
             for item in payload.get("elements", []):
                 tags = item.get("tags", {})
                 center = item.get("center", {})
-                item_lat = item.get("lat", center.get("lat"))
-                item_lon = item.get("lon", center.get("lon"))
+                item_lat, item_lon = item.get("lat", center.get("lat")), item.get("lon", center.get("lon"))
                 if item_lat is None or item_lon is None:
                     continue
-                facilities.append(
-                    {
-                        "name": tags.get("name", ""),
-                        "lat": float(item_lat),
-                        "lon": float(item_lon),
-                        "kind": tags.get(
-                            "healthcare", tags.get("amenity", "hospital")
-                        ),
-                        "tags": tags,
-                        "source": "OpenStreetMap / Overpass",
-                    }
-                )
+                facilities.append({"name": tags.get("name", ""),
+                                   "lat": float(item_lat), "lon": float(item_lon),
+                                   "kind": tags.get("healthcare", tags.get("amenity", "hospital")),
+                                   "tags": tags, "source": "OpenStreetMap / Overpass"})
             if facilities:
                 return _prefer_named_and_label_unnamed(facilities)
         except Exception as exc:
             last_error = exc
-
     if last_error and not completed_request:
-        raise RuntimeError(
-            f"Overpass endpoints unavailable: {type(last_error).__name__}"
-        ) from last_error
+        raise RuntimeError(f"Overpass endpoints unavailable: {type(last_error).__name__}") from last_error
     return []
 
 
@@ -229,7 +177,6 @@ def _photon_hospitals(lat: float, lon: float) -> list[dict[str, Any]]:
         timeout=8,
     )
     response.raise_for_status()
-
     results = []
     for feature in response.json().get("features", []):
         coordinates = feature.get("geometry", {}).get("coordinates", [])
@@ -239,191 +186,113 @@ def _photon_hospitals(lat: float, lon: float) -> list[dict[str, Any]]:
         distance = _haversine_km(lat, lon, item_lat, item_lon)
         if distance > PHOTON_MAX_DISTANCE_KM:
             continue
-
         properties = feature.get("properties", {})
-        results.append(
-            {
-                "name": str(properties.get("name") or ""),
-                "lat": item_lat,
-                "lon": item_lon,
-                "kind": str(properties.get("osm_value", "hospital")),
-                "tags": properties,
-                "source": "Photon / OpenStreetMap",
-                "straight_line_km": distance,
-            }
-        )
+        name = properties.get("name") or ""
+        results.append({"name": str(name), "lat": item_lat, "lon": item_lon,
+                        "kind": str(properties.get("osm_value", "hospital")),
+                        "tags": properties, "source": "Photon / OpenStreetMap",
+                        "straight_line_km": distance})
     return _prefer_named_and_label_unnamed(results)
 
 
-def fetch_hospitals(
-    lat: float,
-    lon: float,
-    radius_m: int = DEFAULT_RADIUS_M,
-    custom_json: str | None = None,
-) -> tuple[list[dict[str, Any]], str]:
-    """Find nearby OSM facilities, expanding the radius and using Photon as fallback."""
+def fetch_hospitals(lat: float, lon: float, radius_m: int = DEFAULT_RADIUS_M,
+                    custom_json: str | None = None) -> tuple[list[dict[str, Any]], str]:
+    """Find nearby real OSM facilities, expanding the radius and using Photon as fallback."""
     custom = _json_hospitals(custom_json)
     if custom:
         return custom, f"Using {len(custom)} custom facility records."
-
     requested_radius = max(1_000, int(radius_m))
     search_radii = list(dict.fromkeys((requested_radius, 25_000, 45_000)))
     overpass_errors = []
-
     for radius in search_radii:
         try:
             live = _overpass_hospitals(round(lat, 5), round(lon, 5), radius)
             if live:
-                return live, (
-                    f"Loaded {len(live)} live OSM facilities "
-                    f"within {radius / 1000:.0f} km."
-                )
+                return live, f"Loaded {len(live)} live OSM facilities within {radius / 1000:.0f} km."
         except Exception as exc:
-            overpass_errors.append(
-                f"{type(exc).__name__} at {radius / 1000:.0f} km"
-            )
+            overpass_errors.append(f"{type(exc).__name__} at {radius / 1000:.0f} km")
+            # An all-mirror failure is different from a valid empty response: use
+            # Photon immediately instead of spending another timeout cycle.
             break
 
     try:
         photon = _photon_hospitals(float(lat), float(lon))
         if photon:
-            return photon, (
-                f"Overpass returned no usable facilities; loaded {len(photon)} "
-                f"Photon OSM results within {PHOTON_MAX_DISTANCE_KM} km."
-            )
+            return photon, (f"Overpass returned no usable facilities; loaded {len(photon)} "
+                            f"Photon OSM results within {PHOTON_MAX_DISTANCE_KM} km.")
     except Exception as exc:
         overpass_errors.append(f"Photon {type(exc).__name__}")
 
     detail = "; ".join(overpass_errors) if overpass_errors else "no facilities returned"
-    return [], (
-        "No hospitals or clinics were returned within 60 km of this coordinate. "
-        "Upload a custom hospitals.json to continue. "
-        f"Lookup details: {detail}."
-    )
+    return [], ("No hospitals or clinics were returned within 60 km of this coordinate. "
+                 "Upload a custom hospitals.json to continue. "
+                 f"Lookup details: {detail}.")
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     earth_km = 6371.0088
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
-    a = (
-        math.sin(dp / 2) ** 2
-        + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
-    )
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
     return 2 * earth_km * math.asin(math.sqrt(a))
 
 
 @st.cache_data(show_spinner=False, ttl=3_600)
-def _osrm_route(
-    origin_lat: float,
-    origin_lon: float,
-    dest_lat: float,
-    dest_lon: float,
-) -> dict[str, Any]:
+def _osrm_route(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float) -> dict[str, Any]:
     """Return OSRM's OSM road route and original GeoJSON geometry."""
-    url = (
-        f"{OSRM_BASE}/{origin_lon},{origin_lat};{dest_lon},{dest_lat}"
-        "?overview=full&geometries=geojson&steps=true"
-    )
-    response = requests.get(
-        url, headers={"User-Agent": "ERSS-Bridge/1.0"}, timeout=10
-    )
+    url = (f"{OSRM_BASE}/{origin_lon},{origin_lat};{dest_lon},{dest_lat}"
+           "?overview=full&geometries=geojson&steps=true")
+    response = requests.get(url, headers={"User-Agent": "ERSS-Bridge/1.0"}, timeout=10)
     response.raise_for_status()
     payload = response.json()
     if payload.get("code") != "Ok" or not payload.get("routes"):
         raise RuntimeError(payload.get("message", "OSRM found no drivable route."))
-
     route = payload["routes"][0]
+    legs = route.get("legs", [])
     road_names = []
-    for leg in route.get("legs", []):
+    for leg in legs:
         for step in leg.get("steps", []):
             name = step.get("name")
             if name and name not in road_names:
                 road_names.append(name)
-
     geojson = route["geometry"]
     coords_lonlat = geojson.get("coordinates", [])
-    return {
-        "minutes": float(route["duration"]) / 60.0,
-        "km": float(route["distance"]) / 1000.0,
-        "route": [[float(lat), float(lon)] for lon, lat in coords_lonlat],
-        "geojson": geojson,
-        "road_name": ", ".join(road_names[:3]) or "Unnamed OSM road",
-        "nodes": len(coords_lonlat),
-        "routing_source": "OSRM / OpenStreetMap",
-    }
+    return {"minutes": float(route["duration"]) / 60.0,
+            "km": float(route["distance"]) / 1000.0,
+            "route": [[float(lat), float(lon)] for lon, lat in coords_lonlat],
+            "geojson": geojson,
+            "road_name": ", ".join(road_names[:3]) or "Unnamed OSM road",
+            "nodes": len(coords_lonlat), "routing_source": "OSRM / OpenStreetMap"}
 
 
-def route_to_facilities(
-    crash_lat: float,
-    crash_lon: float,
-    facilities: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
+def route_to_facilities(crash_lat: float, crash_lon: float,
+                        facilities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Route to nearby facility candidates over OSRM; isolate failures per candidate."""
-    facilities = [
-        _annotate_polytrauma_fit(facility)
-        for facility in facilities
-        if not _is_rejected_road_name(facility)
-    ]
-    candidates = sorted(
-        facilities,
-        key=lambda facility: _haversine_km(
-            crash_lat, crash_lon, facility["lat"], facility["lon"]
-        ),
-    )[:12]
-
+    facilities = [_annotate_polytrauma_fit(facility) for facility in facilities
+                  if not _is_rejected_road_name(facility)]
+    candidates = sorted(facilities, key=lambda facility: _haversine_km(
+        crash_lat, crash_lon, facility["lat"], facility["lon"]))[:12]
     choices = []
     for facility in candidates:
         try:
-            metrics = _osrm_route(
-                float(crash_lat),
-                float(crash_lon),
-                float(facility["lat"]),
-                float(facility["lon"]),
-            )
+            metrics = _osrm_route(float(crash_lat), float(crash_lon),
+                                  float(facility["lat"]), float(facility["lon"]))
             choices.append({**facility, **metrics})
         except Exception as exc:
-            choices.append(
-                {
-                    **facility,
-                    "minutes": None,
-                    "km": None,
-                    "route": [],
-                    "geojson": None,
-                    "road_name": "Route unavailable",
-                    "routing_source": "OSRM unavailable",
-                    "route_error": f"{type(exc).__name__}: {exc}",
-                }
-            )
-    return sorted(
-        choices,
-        key=lambda item: (
-            item["minutes"] if item["minutes"] is not None else math.inf
-        ),
-    )
+            choices.append({**facility, "minutes": None, "km": None, "route": [], "geojson": None,
+                            "road_name": "Route unavailable", "routing_source": "OSRM unavailable",
+                            "route_error": f"{type(exc).__name__}: {exc}"})
+    return sorted(choices, key=lambda item: item["minutes"] if item["minutes"] is not None else math.inf)
 
 
 def classify_facility(facility: dict[str, Any]) -> str:
-    """Use candidate tags; designations are not verified."""
+    """Use explicit candidate tags and facility metadata; designation is not verified."""
     if facility.get("capability"):
         return str(facility["capability"])
-    text = " ".join(
-        str(facility.get(key, "")) for key in ("name", "kind", "tags")
-    ).lower()
-    if any(
-        term in text
-        for term in (
-            "medical college", "tertiary", "trauma centre",
-            "trauma center", "super specialty",
-        )
-    ):
+    text = " ".join(str(facility.get(key, "")) for key in ("name", "kind", "tags")).lower()
+    if any(term in text for term in ("medical college", "tertiary", "trauma centre", "trauma center", "super specialty")):
         return "TERTIARY / LEVEL-1 CANDIDATE"
-    if any(
-        term in text
-        for term in (
-            "community health", "chc", "district hospital",
-            "primary health", "phc", "clinic",
-        )
-    ):
+    if any(term in text for term in ("community health", "chc", "district hospital",
+                                     "primary health", "phc", "clinic")):
         return "STABILIZATION CANDIDATE"
     return "HOSPITAL (CAPABILITY UNVERIFIED)"

@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import folium
 import streamlit as st
@@ -20,6 +21,7 @@ from router import classify_facility, fetch_hospitals, geocode_location, route_t
 from triage_protocol import classify_xabcde, destination_decision, readiness_checklist
 
 st.set_page_config(page_title="ERSS-Bridge | CoERS 2027", page_icon="🚑", layout="wide")
+IST = ZoneInfo("Asia/Kolkata")
 st.markdown(
     """
 <style>
@@ -86,26 +88,18 @@ for key, value in {
 }.items():
     if key not in st.session_state:
         st.session_state[key] = value
-for key, value in {
-    "bleeding": True,
-    "airway": False,
-    "shock": False,
-    "avpu": False,
-    "yellow": False,
-}.items():
+for key, value in {"bleeding": True, "airway": False, "shock": False, "avpu": False, "yellow": False}.items():
     st.session_state.setdefault(f"triage_{key}", value)
 st.session_state.setdefault("mechanism", "Motor vehicle collision")
 
 
 def _timestamp() -> str:
-    return datetime.now().astimezone().strftime("%H:%M:%S %Z")
+    return datetime.now(IST).strftime("%H:%M:%S IST")
 
 
 def _record_timeline(event: str, detail: str = "") -> str:
     stamp = _timestamp()
-    st.session_state.timeline.append(
-        {"event": event, "detail": detail, "time": stamp}
-    )
+    st.session_state.timeline.append({"event": event, "detail": detail, "time": stamp})
     return stamp
 
 
@@ -121,36 +115,26 @@ def _feedback_banner() -> None:
     result = st.session_state.result
     if not result or not st.session_state.case_id:
         return
-
     hospital = (result.get("tertiary") or {}).get("name", "No assigned hospital")
     safe_case = escape(str(st.session_state.case_id))
     safe_hospital = escape(str(hospital))
-
     if st.session_state.alert_status == "ACCEPTED":
         st.success(
-            f"ER Desk ACCEPTED Case {st.session_state.case_id} — "
-            f"{hospital} · Ready for Arrival."
+            f"ER Desk ACCEPTED Case {st.session_state.case_id} — {hospital} · Ready for Arrival."
         )
     elif st.session_state.alert_status == "DIVERTED":
         if st.session_state.reroute_message:
             st.warning(st.session_state.reroute_message)
         else:
             st.warning(
-                f"DIVERTED by {hospital} — No eligible alternate hospital was "
-                f"returned for Case {st.session_state.case_id}."
+                f"DIVERTED by {hospital} — No eligible alternate hospital was returned for Case {st.session_state.case_id}."
             )
     elif st.session_state.alert_status == "SENT":
         st.info(f"EMT Alert Sent · Case {safe_case} · {safe_hospital}")
 
-
 with st.sidebar:
-    st.markdown(
-        '<div class="section-title">Dispatch inputs</div>',
-        unsafe_allow_html=True,
-    )
-    st.caption(
-        "Presets populate inputs; all routing uses live OSRM and OpenStreetMap facility data."
-    )
+    st.markdown('<div class="section-title">Dispatch inputs</div>', unsafe_allow_html=True)
+    st.caption("Presets populate inputs; all routing uses live OSRM and OpenStreetMap facility data.")
     if st.button("Sample 1 · Remote NH-66", use_container_width=True):
         st.session_state.location_text = "13.0050, 74.8020"
         st.session_state.map_click = None
@@ -175,7 +159,6 @@ with st.sidebar:
         st.session_state.response_at = None
         st.session_state.reroute_message = None
         st.rerun()
-
     st.text_input("Crash location or latitude, longitude", key="location_text")
     threshold_minutes = st.slider("Two-stage threshold · minutes", 10, 90, 30, 5)
     threshold_km = st.slider("Two-stage threshold · kilometres", 10, 100, 50, 5)
@@ -183,43 +166,20 @@ with st.sidebar:
     with st.expander("Advanced: Override facility data", expanded=False):
         uploaded = st.file_uploader("Optional hospitals.json", type=["json"])
         pasted_json = st.text_area("Or paste facility JSON", height=90)
-    custom_json = (
-        uploaded.getvalue().decode("utf-8")
-        if uploaded
-        else pasted_json.strip() or None
-    )
+    custom_json = uploaded.getvalue().decode("utf-8") if uploaded else pasted_json.strip() or None
 
 dispatcher_tab, emt_tab, er_tab = st.tabs(
     ["112 Dispatcher Console", "EMT Field Tablet", "Receiving ER Desk"]
 )
 
 with emt_tab:
-    st.markdown(
-        '<div class="section-title">Five-tap field triage</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="section-title">Five-tap field triage</div>', unsafe_allow_html=True)
     cols = st.columns(5)
     triage_locked = st.session_state.alert_status != "IDLE"
-    cols[0].toggle(
-        "X · Uncontrolled bleeding",
-        key="triage_bleeding",
-        disabled=triage_locked,
-    )
-    cols[1].toggle(
-        "A/B · Airway or breathing compromise",
-        key="triage_airway",
-        disabled=triage_locked,
-    )
-    cols[2].toggle(
-        "C · Shock / low blood pressure",
-        key="triage_shock",
-        disabled=triage_locked,
-    )
-    cols[3].toggle(
-        "D · AVPU below Alert / unresponsive",
-        key="triage_avpu",
-        disabled=triage_locked,
-    )
+    cols[0].toggle("X · Uncontrolled bleeding", key="triage_bleeding", disabled=triage_locked)
+    cols[1].toggle("A/B · Airway or breathing compromise", key="triage_airway", disabled=triage_locked)
+    cols[2].toggle("C · Shock / low blood pressure", key="triage_shock", disabled=triage_locked)
+    cols[3].toggle("D · AVPU below Alert / unresponsive", key="triage_avpu", disabled=triage_locked)
     cols[4].toggle(
         "YELLOW · Fracture / moderate injury / severe pain, alert",
         key="triage_yellow",
@@ -227,13 +187,7 @@ with emt_tab:
     )
     st.selectbox(
         "Mechanism of Injury",
-        [
-            "Motor vehicle collision",
-            "Motorcycle crash",
-            "Pedestrian struck",
-            "Fall",
-            "Other / unknown",
-        ],
+        ["Motor vehicle collision", "Motorcycle crash", "Pedestrian struck", "Fall", "Other / unknown"],
         key="mechanism",
         disabled=triage_locked,
     )
@@ -245,25 +199,17 @@ with emt_tab:
         suspected_fracture_moderate_injury=st.session_state.triage_yellow,
     )
     triage_actions = readiness_checklist(acuity, reasons)
-    severity_class = {
-        "RED": "badge-red",
-        "YELLOW": "badge-yellow",
-        "GREEN": "badge-green",
-    }[acuity]
+    severity_class = {"RED": "badge-red", "YELLOW": "badge-yellow", "GREEN": "badge-green"}[acuity]
     st.markdown(
         f'<div class="section-card"><span class="badge {severity_class}">{acuity}</span> '
         f'<b> Field assessment</b><br>{"; ".join(reasons)}</div>',
         unsafe_allow_html=True,
     )
-
     if st.button(
         "Confirm & Send Pre-Arrival Alert",
         type="primary",
         use_container_width=True,
-        disabled=(
-            st.session_state.result is None
-            or st.session_state.alert_status != "IDLE"
-        ),
+        disabled=(st.session_state.result is None or st.session_state.alert_status != "IDLE"),
     ):
         st.session_state.confirmed_handoff = {
             "incident_id": st.session_state.case_id,
@@ -275,11 +221,8 @@ with emt_tab:
         st.session_state.alert_status = "SENT"
         st.session_state.sent_at = _record_timeline(
             "EMT Alert Sent",
-            (st.session_state.result.get("tertiary") or {}).get(
-                "name", "No assigned hospital"
-            ),
+            (st.session_state.result.get("tertiary") or {}).get("name", "No assigned hospital"),
         )
-
         active_result = st.session_state.result
         active_result["acuity"] = acuity
         active_result["reasons"] = list(reasons)
@@ -290,21 +233,9 @@ with emt_tab:
             acuity=acuity,
             reasons=list(reasons),
             transfer_type=active_result["decision"]["transfer_type"],
-            eta_minutes=(
-                active_result["tertiary"]["minutes"]
-                if active_result["tertiary"]
-                else None
-            ),
-            destination_name=(
-                active_result["tertiary"]["name"]
-                if active_result["tertiary"]
-                else None
-            ),
-            stabilization_name=(
-                active_result["stabilization"]["name"]
-                if active_result["stabilization"]
-                else None
-            ),
+            eta_minutes=(active_result["tertiary"]["minutes"] if active_result["tertiary"] else None),
+            destination_name=(active_result["tertiary"]["name"] if active_result["tertiary"] else None),
+            stabilization_name=(active_result["stabilization"]["name"] if active_result["stabilization"] else None),
             incident_id=st.session_state.case_id,
             mechanism=st.session_state.mechanism,
             readiness_checklist=triage_actions,
@@ -317,11 +248,9 @@ with emt_tab:
             incident_id=st.session_state.case_id,
         )
         st.toast("Field assessment confirmed. Receiving ER desk status updated.")
-
     if st.session_state.alert_status == "IDLE":
         st.caption("Confirm the field assessment to update the Receiving ER Desk tab.")
     _feedback_banner()
-
 
 with dispatcher_tab:
     current_result = st.session_state.result
@@ -331,33 +260,17 @@ with dispatcher_tab:
         map_center = st.session_state.map_click
     else:
         try:
-            coordinate_parts = [
-                float(part.strip())
-                for part in st.session_state.location_text.split(",")
-            ]
-            map_center = (
-                tuple(coordinate_parts)
-                if len(coordinate_parts) == 2
-                else (12.9756, 77.6068)
-            )
+            coordinate_parts = [float(part.strip()) for part in st.session_state.location_text.split(",")]
+            map_center = tuple(coordinate_parts) if len(coordinate_parts) == 2 else (12.9756, 77.6068)
         except (TypeError, ValueError):
             map_center = (12.9756, 77.6068)
 
-    st.markdown(
-        '<div class="section-title">Incident map</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="section-title">Incident map</div>', unsafe_allow_html=True)
     map_col, map_action = st.columns([4, 1])
     with map_col:
-        st.caption(
-            "Click the map to set the crash point. Routes follow directed OSM road geometry via OSRM."
-        )
+        st.caption("Click the map to set the crash point. Routes follow directed OSM road geometry via OSRM.")
     with map_action:
-        run_routing = st.button(
-            "Run Live Routing",
-            type="primary",
-            use_container_width=True,
-        )
+        run_routing = st.button("Run Live Routing", type="primary", use_container_width=True)
 
     if run_routing:
         st.session_state.case_id = create_incident_id(0, 0, "CASE")
@@ -368,73 +281,36 @@ with dispatcher_tab:
         st.session_state.response_at = None
         st.session_state.reroute_message = None
         st.session_state.result = None
-
         with st.status("Preparing dispatch…", expanded=True) as status:
             try:
                 if st.session_state.map_click:
                     crash_lat, crash_lon = st.session_state.map_click
                     st.write("Using the map-selected crash point.")
                 else:
-                    crash_lat, crash_lon = geocode_location(
-                        st.session_state.location_text
-                    )
-                    st.write(
-                        f"Location resolved: {crash_lat:.5f}, {crash_lon:.5f}."
-                    )
-
+                    crash_lat, crash_lon = geocode_location(st.session_state.location_text)
+                    st.write(f"Location resolved: {crash_lat:.5f}, {crash_lon:.5f}.")
                 facilities, facility_status = fetch_hospitals(
-                    crash_lat,
-                    crash_lon,
-                    radius_km * 1000,
-                    custom_json,
+                    crash_lat, crash_lon, radius_km * 1000, custom_json
                 )
                 st.write(facility_status)
                 st.write("Computing road routes and travel times with OSRM…")
                 ranked = route_to_facilities(crash_lat, crash_lon, facilities)
-                routable = [
-                    facility
-                    for facility in ranked
-                    if facility.get("minutes") is not None
-                    and facility.get("km") is not None
-                ]
-                excluded_all = [
-                    facility
-                    for facility in routable
-                    if facility.get("polytrauma_excluded")
-                ]
+                routable = [f for f in ranked if f.get("minutes") is not None and f.get("km") is not None]
+                excluded_all = [f for f in routable if f.get("polytrauma_excluded")]
                 excluded = excluded_all if acuity == "RED" else []
                 if acuity == "RED":
-                    eligible = [
-                        facility
-                        for facility in routable
-                        if not facility.get("polytrauma_excluded")
-                    ]
+                    eligible = [f for f in routable if not f.get("polytrauma_excluded")]
                 else:
                     eligible = routable
-
-                tertiary = [
-                    facility
-                    for facility in eligible
-                    if "TERTIARY" in classify_facility(facility)
-                ]
-                stabilization = [
-                    facility
-                    for facility in eligible
-                    if "STABILIZATION" in classify_facility(facility)
-                ]
+                tertiary = [f for f in eligible if "TERTIARY" in classify_facility(f)]
+                stabilization = [f for f in eligible if "STABILIZATION" in classify_facility(f)]
                 if not tertiary:
-                    tertiary = [
-                        facility
-                        for facility in eligible
-                        if facility not in stabilization
-                    ]
+                    tertiary = [f for f in eligible if f not in stabilization]
                 destination_candidates = list(tertiary) + [
-                    facility
-                    for facility in eligible
+                    facility for facility in eligible
                     if facility not in tertiary and facility not in stabilization
                 ]
                 direct = tertiary[0] if tertiary else None
-
                 decision = destination_decision(
                     acuity,
                     direct["minutes"] if direct else None,
@@ -445,27 +321,16 @@ with dispatcher_tab:
                 first_leg = None
                 if decision.stabilization_required and direct and stabilization:
                     candidate = stabilization[0]
-                    if (
-                        candidate["minutes"] < direct["minutes"]
-                        and candidate["km"] < direct["km"]
-                    ):
+                    if candidate["minutes"] < direct["minutes"] and candidate["km"] < direct["km"]:
                         first_leg = candidate
                     else:
-                        decision = destination_decision(
-                            acuity,
-                            None,
-                            None,
-                            threshold_minutes=threshold_minutes,
-                            threshold_km=threshold_km,
-                        )
+                        decision = destination_decision(acuity, None, None,
+                                                        threshold_minutes=threshold_minutes,
+                                                        threshold_km=threshold_km)
                 elif decision.stabilization_required:
-                    decision = destination_decision(
-                        acuity,
-                        None,
-                        None,
-                        threshold_minutes=threshold_minutes,
-                        threshold_km=threshold_km,
-                    )
+                    decision = destination_decision(acuity, None, None,
+                                                    threshold_minutes=threshold_minutes,
+                                                    threshold_km=threshold_km)
 
                 case_id = st.session_state.case_id
                 actions = readiness_checklist(acuity, reasons)
@@ -510,64 +375,31 @@ with dispatcher_tab:
                     "112 Dispatched",
                     direct["name"] if direct else "No definitive destination found",
                 )
-                status.update(
-                    label="Dispatch calculation complete",
-                    state="complete",
-                    expanded=False,
-                )
+                status.update(label="Dispatch calculation complete", state="complete", expanded=False)
                 current_result = st.session_state.result
                 map_center = current_result["crash"]
             except Exception as exc:
                 st.session_state.result = None
                 current_result = None
-                status.update(
-                    label="Dispatch calculation could not be completed",
-                    state="error",
-                    expanded=True,
-                )
+                status.update(label="Dispatch calculation could not be completed", state="error", expanded=True)
                 st.error(f"{type(exc).__name__}: {exc}")
 
     current_result = st.session_state.result
     if current_result:
         map_center = current_result["crash"]
-
-    fmap = folium.Map(
-        location=list(map_center),
-        zoom_start=11,
-        control_scale=True,
-        tiles="OpenStreetMap",
-    )
-    folium.Marker(
-        list(map_center),
-        tooltip="Crash location",
-        icon=folium.Icon(color="red", icon="warning-sign"),
-    ).add_to(fmap)
+    fmap = folium.Map(location=list(map_center), zoom_start=11, control_scale=True, tiles="OpenStreetMap")
+    folium.Marker(list(map_center), tooltip="Crash location", icon=folium.Icon(color="red", icon="warning-sign")).add_to(fmap)
     if current_result:
         for facility, color, label in (
             (current_result["tertiary"], "#1B365D", "Definitive candidate"),
             (current_result["stabilization"], "#008C95", "Stabilization candidate"),
         ):
             if facility:
-                folium.Marker(
-                    [facility["lat"], facility["lon"]],
-                    tooltip=f"{label}: {facility['name']}",
-                ).add_to(fmap)
+                folium.Marker([facility["lat"], facility["lon"]], tooltip=f"{label}: {facility['name']}").add_to(fmap)
                 if facility.get("route"):
-                    AntPath(
-                        locations=facility["route"],
-                        color=color,
-                        weight=4,
-                        opacity=0.8,
-                        dash_array=[8, 14],
-                        delay=1000,
-                    ).add_to(fmap)
-
-    map_state = st_folium(
-        fmap,
-        height=460,
-        use_container_width=True,
-        returned_objects=["last_clicked"],
-    )
+                    AntPath(locations=facility["route"], color=color, weight=4, opacity=.8,
+                            dash_array=[8, 14], delay=1000).add_to(fmap)
+    map_state = st_folium(fmap, height=460, use_container_width=True, returned_objects=["last_clicked"])
     if map_state and map_state.get("last_clicked"):
         click = map_state["last_clicked"]
         new_pin = (float(click["lat"]), float(click["lng"]))
@@ -576,47 +408,17 @@ with dispatcher_tab:
             st.info("Crash point updated. Run Live Routing to calculate routes.")
 
     metrics = st.columns(4)
-    tier_class = {
-        "RED": "badge-red",
-        "YELLOW": "badge-yellow",
-        "GREEN": "badge-green",
-    }[acuity]
-    tier_color = {
-        "RED": "#C8102E",
-        "YELLOW": "#D97706",
-        "GREEN": "#15803D",
-    }[acuity]
-    metrics[0].markdown(
-        f'<div class="section-card" style="border-left:4px solid {tier_color}">'
-        f'<span class="badge {tier_class}">{acuity}</span><br><b>Acuity Tier</b></div>',
-        unsafe_allow_html=True,
-    )
-    direct_eta = (
-        f"{current_result['tertiary']['minutes']:.0f} min"
-        if current_result and current_result["tertiary"]
-        else "—"
-    )
-    stabilization_eta = (
-        f"{current_result['stabilization']['minutes']:.0f} min"
-        if current_result and current_result["stabilization"]
-        else "—"
-    )
-    dispatch_mode = (
-        "Two-Stage"
-        if current_result["decision"]["stabilization_required"]
-        else "Direct"
-    ) if current_result else "Awaiting route"
-
+    tier_class = {"RED": "badge-red", "YELLOW": "badge-yellow", "GREEN": "badge-green"}[acuity]
+    metrics[0].markdown(f'<div class="section-card" style="border-left:4px solid { {"RED": "#C8102E", "YELLOW": "#D97706", "GREEN": "#15803D"}[acuity] }"><span class="badge {tier_class}">{acuity}</span><br><b>Acuity Tier</b></div>', unsafe_allow_html=True)
+    direct_eta = f"{current_result['tertiary']['minutes']:.0f} min" if current_result and current_result["tertiary"] else "—"
+    stabilization_eta = f"{current_result['stabilization']['minutes']:.0f} min" if current_result and current_result["stabilization"] else "—"
+    dispatch_mode = ("Two-Stage" if current_result["decision"]["stabilization_required"] else "Direct") if current_result else "Awaiting route"
     metrics[1].metric("Direct Tertiary ETA", direct_eta)
     metrics[2].metric("Stabilization ETA", stabilization_eta)
     metrics[3].metric("Dispatch Mode", dispatch_mode)
-
     if current_result:
         is_two_stage = current_result["decision"]["stabilization_required"]
-        st.markdown(
-            '<div class="section-title">DISPATCHED DESTINATION</div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('<div class="section-title">DISPATCHED DESTINATION</div>', unsafe_allow_html=True)
         destination_cols = st.columns(2 if is_two_stage else 1)
         direct = current_result["tertiary"]
         if direct:
@@ -624,46 +426,38 @@ with dispatcher_tab:
             capability = escape(classify_facility(direct))
             destination_cols[0].markdown(
                 '<div class="section-card" style="border-left:5px solid #1B365D">'
-                "<b>Definitive Tertiary Hospital</b><br>"
+                '<b>Route found; facility capability unverified.</b><br>'
                 f'<strong style="font-size:1.1rem">{name}</strong><br>'
-                f'<span class="mono">{direct["km"]:.1f} km · '
-                f'{direct["minutes"]:.0f} min</span><br>'
-                f"<small>Capability: {capability}</small></div>",
+                f'<span class="mono">{direct["km"]:.1f} km · {direct["minutes"]:.0f} min</span><br>'
+                f'<small>Capability: {capability}</small></div>',
                 unsafe_allow_html=True,
             )
         else:
-            destination_cols[0].warning(
-                "No definitive hospital route is available for this incident."
-            )
-
+            destination_cols[0].warning("No definitive hospital route is available for this incident.")
         if is_two_stage:
             first_leg = current_result["stabilization"]
             if first_leg:
                 destination_cols[1].markdown(
                     '<div class="section-card" style="border-left:5px solid #008C95">'
-                    "<b>Stage 1 Stabilization Facility</b><br>"
+                    '<b>Stage 1 Stabilization Facility</b><br>'
                     f'<strong style="font-size:1.1rem">{escape(first_leg["name"])}</strong><br>'
-                    f'<span class="mono">{first_leg["km"]:.1f} km · '
-                    f'{first_leg["minutes"]:.0f} min</span><br>'
-                    f"<small>Capability: {escape(classify_facility(first_leg))}</small></div>",
+                    f'<span class="mono">{first_leg["km"]:.1f} km · {first_leg["minutes"]:.0f} min</span><br>'
+                    f'<small>Capability: {escape(classify_facility(first_leg))}</small></div>',
                     unsafe_allow_html=True,
                 )
             else:
-                destination_cols[1].warning(
-                    "Two-stage rule triggered, but no eligible faster stabilization facility was found."
-                )
+                destination_cols[1].warning("Two-stage rule triggered, but no eligible faster stabilization facility was found.")
 
         alert = current_result["alert"]
         st.markdown(
             '<div class="section-card" style="padding:10px 14px">'
-            "<b>NHAI 1033 Patrol &amp; Tow Clearance</b> · "
+            '<b>NHAI 1033 Patrol &amp; Tow Clearance</b> · '
             f'<span class="mono">{escape(alert["case_id"])}</span> · '
             f'{escape(alert["priority"])} · {escape(alert["roadName"])} · '
             f'{alert["carriagewayPoint"]["latitude"]:.5f}, '
             f'{alert["carriagewayPoint"]["longitude"]:.5f}</div>',
             unsafe_allow_html=True,
         )
-
         if current_result["excluded_polytrauma"]:
             with st.expander("View excluded specialty facilities", expanded=False):
                 for facility in current_result["excluded_polytrauma"]:
@@ -671,72 +465,44 @@ with dispatcher_tab:
                         f'{facility["name"]} — '
                         f'{facility.get("polytrauma_exclusion_reason", "Excluded for polytrauma")}'
                     )
-
         verdict = "Two-Stage Stabilization" if is_two_stage else "Direct Routing"
         st.markdown(
             '<div class="section-card" style="padding:10px 14px">'
             f'<span class="badge badge-navy">{verdict}</span> '
-            "<b>What is Two-Stage Stabilization?</b> When the definitive center is beyond "
-            "the configured threshold, stabilize first at a nearer eligible facility, "
-            "then transfer onward.</div>",
+            '<b>What is Two-Stage Stabilization?</b> When the definitive center is beyond '
+            'the configured threshold, stabilize first at a nearer eligible facility, '
+            'then transfer onward.</div>',
             unsafe_allow_html=True,
         )
         _feedback_banner()
     else:
-        st.markdown(
-            '<div class="section-title">DISPATCHED DESTINATION</div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown('<div class="section-title">DISPATCHED DESTINATION</div>', unsafe_allow_html=True)
         st.caption("Run Live Routing to select and display a destination.")
-
-    st.markdown(
-        '<div class="route-legend">'
-        '<span class="legend-item"><i class="legend-line"></i> Navy · definitive route</span>'
-        '<span class="legend-item"><i class="legend-line teal"></i> Teal dashed · stabilization route</span>'
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="route-legend"><span class="legend-item"><i class="legend-line"></i> Navy · definitive route</span><span class="legend-item"><i class="legend-line teal"></i> Teal dashed · stabilization route</span></div>', unsafe_allow_html=True)
     if not current_result:
-        st.caption(
-            "The map is ready. Set the crash point and select Run Live Routing to compute real routes and ETAs."
-        )
-
+        st.caption("The map is ready. Set the crash point and select Run Live Routing to compute real routes and ETAs.")
 
 with er_tab:
-    st.markdown(
-        '<div class="section-title">Receiving status</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="section-title">Receiving status</div>', unsafe_allow_html=True)
     result_for_er = st.session_state.result
     confirmed = st.session_state.confirmed_handoff
-
     if confirmed:
-        st.success(
-            f"Pre-arrival alert confirmed · Case {confirmed['incident_id']} · "
-            f"{confirmed['acuity']}"
-        )
+        st.success(f"Pre-arrival alert confirmed · Case {confirmed['incident_id']} · {confirmed['acuity']}")
         checklist = confirmed["checklist"]
         packet_source = confirmed
     else:
         if st.session_state.alert_status == "IDLE":
-            st.info(
-                "No active pre-arrival alert. Waiting for EMT Field Tablet to transmit an incident."
-            )
+            st.info("No active pre-arrival alert. Waiting for EMT Field Tablet to transmit an incident.")
         else:
             st.info(f"Alert status: {st.session_state.alert_status}")
-        checklist = (
-            result_for_er["packet"]["suggestedReadinessChecklist"]
-            if result_for_er
-            else []
-        )
+        checklist = result_for_er["packet"]["suggestedReadinessChecklist"] if result_for_er else []
         packet_source = None
 
     st.markdown(
-        '<div class="section-card"><b>Alert state:</b> '
+        f'<div class="section-card"><b>Alert state:</b> '
         f'<span class="badge badge-navy">{st.session_state.alert_status}</span></div>',
         unsafe_allow_html=True,
     )
-
     accept_col, divert_col = st.columns(2)
     buttons_enabled = (
         st.session_state.alert_status == "SENT"
@@ -751,11 +517,8 @@ with er_tab:
             "name", "No assigned hospital"
         )
         st.session_state.alert_status = "ACCEPTED"
-        st.session_state.response_at = _record_timeline(
-            "ER Accepted", hospital_name
-        )
+        st.session_state.response_at = _record_timeline("ER Accepted", hospital_name)
         st.rerun()
-
     if divert_col.button(
         "Divert (No Bed/CT)",
         use_container_width=True,
@@ -772,7 +535,6 @@ with er_tab:
             None,
         )
         st.session_state.alert_status = "DIVERTED"
-
         if next_hospital:
             result_for_er["tertiary"] = next_hospital
             rerouted_name = next_hospital["name"]
@@ -786,21 +548,15 @@ with er_tab:
             next_stabilization = None
             if decision.stabilization_required:
                 for candidate in result_for_er.get("stabilization_candidates", []):
-                    if (
-                        candidate["minutes"] < next_hospital["minutes"]
-                        and candidate["km"] < next_hospital["km"]
-                    ):
+                    if candidate["minutes"] < next_hospital["minutes"] and candidate["km"] < next_hospital["km"]:
                         next_stabilization = candidate
                         break
                 if next_stabilization is None:
                     decision = destination_decision(
-                        result_for_er["acuity"],
-                        None,
-                        None,
+                        result_for_er["acuity"], None, None,
                         threshold_minutes=threshold_minutes,
                         threshold_km=threshold_km,
                     )
-
             result_for_er["stabilization"] = next_stabilization
             result_for_er["decision"] = decision.as_dict()
             result_for_er["packet"] = build_readiness_packet(
@@ -811,14 +567,10 @@ with er_tab:
                 transfer_type=decision.transfer_type,
                 eta_minutes=next_hospital["minutes"],
                 destination_name=rerouted_name,
-                stabilization_name=(
-                    next_stabilization["name"] if next_stabilization else None
-                ),
+                stabilization_name=(next_stabilization["name"] if next_stabilization else None),
                 incident_id=st.session_state.case_id,
                 mechanism=result_for_er["mechanism"],
-                readiness_checklist=result_for_er["packet"][
-                    "suggestedReadinessChecklist"
-                ],
+                readiness_checklist=result_for_er["packet"]["suggestedReadinessChecklist"],
             )
             st.session_state.reroute_message = (
                 f"DIVERTED by {old_hospital} — Rerouting Case "
@@ -827,85 +579,45 @@ with er_tab:
             timeline_detail = f"{old_hospital} → {rerouted_name}"
         else:
             st.session_state.reroute_message = None
-            timeline_detail = (
-                f"{old_hospital} — no eligible alternate hospital found"
-            )
-
-        st.session_state.response_at = _record_timeline(
-            "ER Diverted", timeline_detail
-        )
+            timeline_detail = f"{old_hospital} — no eligible alternate hospital found"
+        st.session_state.response_at = _record_timeline("ER Diverted", timeline_detail)
         st.rerun()
 
-    st.markdown(
-        '<div class="section-title">ER Readiness Checklist</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown('<div class="section-title">ER Readiness Checklist</div>', unsafe_allow_html=True)
     if checklist:
         for index, action in enumerate(checklist):
-            st.checkbox(
-                action,
-                key=f"er_ready_{st.session_state.case_id}_{index}_{action}",
-            )
+            st.checkbox(action, key=f"er_ready_{st.session_state.case_id}_{index}_{action}")
     else:
-        st.caption(
-            "The flag-specific checklist will appear after EMT confirmation or dispatch calculation."
-        )
+        st.caption("The flag-specific checklist will appear after EMT confirmation or dispatch calculation.")
 
     result_for_er = st.session_state.result
     if result_for_er:
         packet = result_for_er["packet"]
         if packet_source:
             packet = build_readiness_packet(
-                lat=result_for_er["crash"][0],
-                lon=result_for_er["crash"][1],
-                acuity=packet_source["acuity"],
-                reasons=packet_source["reasons"],
+                lat=result_for_er["crash"][0], lon=result_for_er["crash"][1],
+                acuity=packet_source["acuity"], reasons=packet_source["reasons"],
                 transfer_type=result_for_er["decision"]["transfer_type"],
-                eta_minutes=(
-                    result_for_er["tertiary"]["minutes"]
-                    if result_for_er["tertiary"]
-                    else None
-                ),
-                destination_name=(
-                    result_for_er["tertiary"]["name"]
-                    if result_for_er["tertiary"]
-                    else None
-                ),
-                stabilization_name=(
-                    result_for_er["stabilization"]["name"]
-                    if result_for_er["stabilization"]
-                    else None
-                ),
-                incident_id=packet_source["incident_id"],
-                mechanism=packet_source["mechanism"],
+                eta_minutes=result_for_er["tertiary"]["minutes"] if result_for_er["tertiary"] else None,
+                destination_name=result_for_er["tertiary"]["name"] if result_for_er["tertiary"] else None,
+                stabilization_name=result_for_er["stabilization"]["name"] if result_for_er["stabilization"] else None,
+                incident_id=packet_source["incident_id"], mechanism=packet_source["mechanism"],
                 readiness_checklist=packet_source["checklist"],
             )
         with st.expander("View / Download Technical Handoff JSON"):
             st.json(packet)
             st.download_button(
-                "Download readiness JSON",
-                to_json(packet),
-                file_name="prearrival-readiness.json",
-                mime="application/json",
+                "Download readiness JSON", to_json(packet),
+                file_name="prearrival-readiness.json", mime="application/json",
             )
     else:
         with st.expander("View / Download Technical Handoff JSON"):
-            st.caption(
-                "Run Live Routing to generate the location, route, and technical handoff bundle."
-            )
+            st.caption("Run Live Routing to generate the location, route, and technical handoff bundle.")
 
-
-st.markdown(
-    '<div class="section-title">Incident Timeline</div>',
-    unsafe_allow_html=True,
-)
-timeline_by_event = {
-    event["event"]: event for event in st.session_state.timeline
-}
-response_event = (
-    timeline_by_event.get("ER Accepted")
-    or timeline_by_event.get("ER Diverted")
-)
+st.markdown('<div class="section-title">Incident Timeline</div>', unsafe_allow_html=True)
+timeline_events = st.session_state.timeline
+timeline_by_event = {event["event"]: event for event in timeline_events}
+response_event = timeline_by_event.get("ER Accepted") or timeline_by_event.get("ER Diverted")
 timeline_stages = [
     ("112 Dispatched", timeline_by_event.get("112 Dispatched")),
     ("EMT Alert Sent", timeline_by_event.get("EMT Alert Sent")),
@@ -926,3 +638,4 @@ for col, (label, event) in zip(timeline_cols, timeline_stages):
             '<span style="color:#667085">Waiting</span></div>',
             unsafe_allow_html=True,
         )
+

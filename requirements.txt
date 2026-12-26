@@ -1,7 +1,6 @@
 streamlit>=1.38,<2
-osmnx>=2.0,<3
-networkx>=3.3,<4
 folium>=0.17,<1
 streamlit-folium>=0.23,<1
 geopy>=2.4,<3
-pandas>=2.2,<3
+requests>=2.32,<3
+tzdata
